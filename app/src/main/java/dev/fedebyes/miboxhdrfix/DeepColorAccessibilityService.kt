@@ -12,6 +12,11 @@ import android.view.accessibility.AccessibilityEvent
  * every screen-on. One [ToggleCoordinator] is shared by all triggers so the
  * in-flight guard prevents overlapping sequences; the BootGuard inside the
  * coordinator ensures the sequence runs at most once per boot/wake window.
+ *
+ * It also arms the bounded VPN bootstrap on screen-on: if the Tailscale
+ * tunnel interface is gone, [VpnEnsureActivity] is started a few seconds later.
+ * The two flows are kept apart — the VPN path never touches display settings,
+ * and it is skipped (not queued) while a toggle sequence is in flight.
  */
 class DeepColorAccessibilityService : AccessibilityService() {
 
@@ -19,8 +24,10 @@ class DeepColorAccessibilityService : AccessibilityService() {
     private var coordinator: ToggleCoordinator? = null
     private val screenOnReceiver = ScreenOnReceiver {
         coordinator?.runToggle()
+        armVpnEnsure()
     }
     private var bootToggleRunnable: Runnable? = null
+    private var vpnRunnable: Runnable? = null
     private var screenOnRegistered = false
 
     override fun onServiceConnected() {
@@ -57,6 +64,8 @@ class DeepColorAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         bootToggleRunnable?.let { handler.removeCallbacks(it) }
         bootToggleRunnable = null
+        vpnRunnable?.let { handler.removeCallbacks(it) }
+        vpnRunnable = null
         coordinator?.cancel() // N3: also cancels in-flight sequence steps
         coordinator = null
         if (screenOnRegistered) {
@@ -74,6 +83,22 @@ class DeepColorAccessibilityService : AccessibilityService() {
 
     /** @return true while the toggle sequence is executing. */
     fun isToggling(): Boolean = coordinator?.isRunning() ?: false
+
+    /**
+     * Arm one delayed VPN check per screen-on. Repeated screen-on events
+     * collapse onto the same pending runnable (bounded, no polling loop).
+     */
+    private fun armVpnEnsure() {
+        if (VpnEnsureActivity.tunnelUp()) return
+        vpnRunnable?.let { handler.removeCallbacks(it) }
+        val runnable = Runnable {
+            if (!VpnEnsureActivity.tunnelUp()) {
+                VpnEnsureActivity.start(this)
+            }
+        }
+        vpnRunnable = runnable
+        handler.postDelayed(runnable, Config.VPN_SCREEN_ON_DELAY_MS)
+    }
 
     companion object {
         @Volatile

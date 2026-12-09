@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:label="@string/app_name"
@@ -45,6 +46,25 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Invisible VPN bootstrap: wakes the screen, starts Tailscale so it
+             can take focus and open its tunnel, then finishes itself. Own task
+             and excluded from recents so it never shows up in the launcher.
+             noHistory is deliberately NOT set: the activity must survive
+             losing focus to Tailscale while it polls for tun0. -->
+        <activity
+            android:name=".VpnEnsureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.fedebyes.miboxhdrfix.vpn"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- One-shot JobScheduler job fired VPN_BOOT_DELAY_MS after boot. -->
+        <service
+            android:name=".VpnBootJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
     </application>
 

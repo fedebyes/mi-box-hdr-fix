@@ -5,9 +5,10 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Belt-and-suspenders for BOOT_COMPLETED: asks the system to bind the
- * accessibility service (the system usually auto-binds it anyway once the
- * user has enabled it in accessibility settings).
+ * Boot handling: (1) asks the system to bind the accessibility service (the
+ * system usually auto-binds it anyway once the user has enabled it in
+ * accessibility settings) and (2) schedules the one-shot delayed job that
+ * brings the Tailscale tunnel back up.
  */
 class BootReceiver : BroadcastReceiver() {
 
@@ -24,5 +25,6 @@ class BootReceiver : BroadcastReceiver() {
         } catch (e: IllegalStateException) {
             // App in a background/stopped state — ignore.
         }
+        VpnBootJobService.schedule(ctx)
     }
 }
