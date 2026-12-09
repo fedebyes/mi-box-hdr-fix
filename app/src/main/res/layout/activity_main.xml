@@ -53,11 +53,14 @@
         android:id="@+id/button_toggle"
         android:layout_width="match_parent"
         android:layout_height="64dp"
-        android:background="@drawable/bg_button"
+        android:background="@drawable/btn_toggle_bg"
         android:text="@string/toggle_now"
         android:textColor="#FFFFFF"
         android:textSize="20sp"
         android:textStyle="bold"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:defaultFocusHighlightEnabled="false"
         android:stateListAnimator="@null" />
 
 </LinearLayout>

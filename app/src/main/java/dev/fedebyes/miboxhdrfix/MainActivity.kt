@@ -2,42 +2,114 @@ package dev.fedebyes.miboxhdrfix
 
 import android.app.Activity
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.TextView
 
 /**
  * Leanback launcher activity: shows the accessibility-service status and a
- * "Toggle now" button for a manual deep-color toggle.
+ * "Fix now" button for a manual deep-color toggle.
+ *
+ * The box's Aerial Views daydream takes window focus on sleep/dock and keeps
+ * it, which left this activity resumed but invisible and unclickable. So the
+ * activity now keeps the screen on, turns it on / shows over the keyguard, and
+ * requests focus on the button at start.
+ *
+ * Opening the app is an explicit request to run the fix: the toggle flow is
+ * started once on a cold start (never again on resume or a rotation).
  */
 class MainActivity : Activity() {
 
+    private val handler = Handler(Looper.getMainLooper())
+    private var pollStartedAt = 0L
+
+    /** Polls the coordinator so the status label ends on "done", not on a lie. */
+    private val pollRunnable = object : Runnable {
+        override fun run() {
+            val service = DeepColorAccessibilityService.instance
+            val running = service != null && service.isToggling()
+            if (running && SystemClock.elapsedRealtime() - pollStartedAt < MAX_WAIT_MS) {
+                handler.postDelayed(this, POLL_MS)
+            } else {
+                setStatus(getString(R.string.status_done), Color.parseColor("#66BB6A"))
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Method calls need API 27; the legacy window flags still cover older
+        // releases and keep the screen from sleeping while we are visible.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setTurnScreenOn(true)
+            setShowWhenLocked(true)
+        }
+        @Suppress("DEPRECATION")
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+        )
+
         setContentView(R.layout.activity_main)
 
-        findViewById<Button>(R.id.button_toggle).setOnClickListener {
-            val service = DeepColorAccessibilityService.instance
-            if (service != null) {
-                service.toggleNow()
-            } else {
-                setStatus(getString(R.string.status_accessibility_off), false)
-            }
+        val button = findViewById<Button>(R.id.button_toggle)
+        button.setOnClickListener { startToggleFlow() }
+        button.requestFocus()
+
+        // savedInstanceState == null => cold start only: the user tapped the
+        // app icon, which is itself the request to run the fix.
+        if (savedInstanceState == null) {
+            button.post { startToggleFlow() }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (DeepColorAccessibilityService.instance != null) {
-            setStatus(getString(R.string.status_ok), true)
-        } else {
-            setStatus(getString(R.string.status_accessibility_off), false)
+        if (DeepColorAccessibilityService.instance == null) {
+            setStatus(getString(R.string.status_accessibility_off), Color.parseColor("#FFB74D"))
         }
     }
 
-    private fun setStatus(text: String, ok: Boolean) {
+    override fun onDestroy() {
+        handler.removeCallbacks(pollRunnable)
+        super.onDestroy()
+    }
+
+    /**
+     * Runs the toggle flow once: "running" while the sequence executes (the
+     * coordinator's in-flight guard serialises taps), "done" when it ends,
+     * "service off" when the accessibility service is not bound.
+     */
+    private fun startToggleFlow() {
+        val service = DeepColorAccessibilityService.instance
+        if (service == null) {
+            setStatus(getString(R.string.status_accessibility_off), Color.parseColor("#FFB74D"))
+            return
+        }
+        service.toggleNow()
+        setStatus(getString(R.string.status_running), Color.parseColor("#64B5F6"))
+        pollStartedAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(pollRunnable)
+        handler.postDelayed(pollRunnable, POLL_MS)
+    }
+
+    private fun setStatus(text: String, color: Int) {
         val statusText = findViewById<TextView>(R.id.text_status)
         statusText.text = text
-        statusText.setTextColor(if (ok) Color.parseColor("#66BB6A") else Color.parseColor("#FFB74D"))
+        statusText.setTextColor(color)
+    }
+
+    private companion object {
+        const val POLL_MS = 500L
+
+        /** Upper bound on the status poll; the sequence itself is ~17s. */
+        const val MAX_WAIT_MS = 30_000L
     }
 }
