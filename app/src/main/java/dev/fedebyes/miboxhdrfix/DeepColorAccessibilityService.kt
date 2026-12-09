@@ -1,8 +1,11 @@
 package dev.fedebyes.miboxhdrfix
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -83,6 +86,27 @@ class DeepColorAccessibilityService : AccessibilityService() {
 
     /** @return true while the toggle sequence is executing. */
     fun isToggling(): Boolean = coordinator?.isRunning() ?: false
+
+    /**
+     * Dismisses an active daydream (Aerial Views and friends) by dispatching a
+     * harmless tap in the top-left corner.
+     *
+     * Why this is needed: a dream owns window focus, so an activity started
+     * from the launcher stays resumed but invisible and unclickable, and
+     * Tailscale never opens its tunnel. Waking the screen is not enough (the
+     * screen is already on); a user-input event is what ends a dream, and an
+     * accessibility service can inject one where a background app cannot.
+     */
+    fun dismissDream() {
+        try {
+            val path = Path().apply { moveTo(2f, 2f) }
+            val stroke = StrokeDescription(path, 0L, 60L)
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        } catch (e: Exception) {
+            // Gesture dispatch refused: nothing else to do, the caller retries
+            // the foreground step anyway.
+        }
+    }
 
     /**
      * Arm one delayed VPN check per screen-on. Repeated screen-on events

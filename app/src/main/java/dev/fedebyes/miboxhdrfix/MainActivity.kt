@@ -1,6 +1,7 @@
 package dev.fedebyes.miboxhdrfix
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -64,10 +65,36 @@ class MainActivity : Activity() {
         button.requestFocus()
 
         // savedInstanceState == null => cold start only: the user tapped the
-        // app icon, which is itself the request to run the fix.
+        // app icon, which is itself the request to run the fix. The daydream
+        // may still own the focus, so make sure we are actually in front first.
         if (savedInstanceState == null) {
-            button.post { startToggleFlow() }
+            ensureForegroundThen { startToggleFlow() }
         }
+    }
+
+    /**
+     * The Aerial Views daydream is dismissed by user input only, so a cold
+     * start from the launcher lands behind it: resumed, invisible, button not
+     * clickable. Dismiss the dream through the accessibility service, bring
+     * this activity back to the front, then run [action].
+     */
+    private fun ensureForegroundThen(action: () -> Unit) {
+        handler.postDelayed({
+            if (hasWindowFocus()) {
+                action()
+                return@postDelayed
+            }
+            DeepColorAccessibilityService.instance?.dismissDream()
+            handler.postDelayed({
+                if (!hasWindowFocus()) {
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    )
+                }
+                handler.postDelayed({ action() }, Config.VPN_DREAM_SETTLE_MS)
+            }, Config.VPN_DREAM_SETTLE_MS)
+        }, FOCUS_CHECK_MS)
     }
 
     override fun onResume() {
@@ -111,5 +138,8 @@ class MainActivity : Activity() {
 
         /** Upper bound on the status poll; the sequence itself is ~17s. */
         const val MAX_WAIT_MS = 30_000L
+
+        /** Grace period before deciding the daydream still owns the focus. */
+        const val FOCUS_CHECK_MS = 1_200L
     }
 }

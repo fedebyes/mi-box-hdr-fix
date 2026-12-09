@@ -87,9 +87,17 @@ class VpnEnsureActivity : Activity() {
 
         Log.i(TAG, "attempt ${decision.effectiveAttempts + 1}/" +
             "${Config.VPN_MAX_ATTEMPTS} — starting ${Config.VPN_START_ACTIVITY}")
-        startTailscale()
 
         attemptStartedAt = SystemClock.elapsedRealtime()
+
+        // A daydream would keep Tailscale from ever taking focus, and starting
+        // its activity behind the dream does not open the tunnel (measured).
+        // Dismiss it first through the accessibility service, then start.
+        val service = DeepColorAccessibilityService.instance
+        if (service != null) {
+            service.dismissDream()
+        }
+        handler.postDelayed({ startTailscale() }, Config.VPN_DREAM_SETTLE_MS)
         val runnable = object : Runnable {
             override fun run() {
                 if (tunnelUp()) {

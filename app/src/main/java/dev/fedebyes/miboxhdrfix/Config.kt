@@ -94,6 +94,13 @@ object Config {
     /** Minimum spacing between two attempts in the same boot. */
     const val VPN_RETRY_SPACING_MS = 60_000L
 
+    /**
+     * Pause between dismissing an active daydream and starting the target
+     * activity: the dream needs a frame to hand focus back before the next
+     * activity can take it.
+     */
+    const val VPN_DREAM_SETTLE_MS = 900L
+
     /** SharedPreferences key: attempts spent in the current boot. */
     const val PREF_VPN_ATTEMPTS = "vpn_attempts_done"
 
