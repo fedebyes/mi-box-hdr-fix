@@ -67,13 +67,19 @@ class DeepColorAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** Manual trigger, invoked by the MainActivity "Toggle now" button. */
+    /** Manual trigger, invoked by the MainActivity button — always runs. */
     fun toggleNow() {
-        coordinator?.runToggle()
+        coordinator?.runToggle(force = true)
     }
+
+    /** @return true while the toggle sequence is executing. */
+    fun isToggling(): Boolean = coordinator?.isRunning() ?: false
 
     companion object {
         @Volatile
         var instance: DeepColorAccessibilityService? = null
+
+        /** True when a toggle sequence is running (used by the VPN bootstrap). */
+        fun togglingNow(): Boolean = instance?.isToggling() ?: false
     }
 }
