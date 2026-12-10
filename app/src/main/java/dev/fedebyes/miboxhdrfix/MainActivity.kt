@@ -29,22 +29,43 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var pollStartedAt = 0L
 
-    /** Polls the coordinator so the status label ends on the truth, not on a lie. */
+    /**
+     * Keeps the label honest while the activity is visible.
+     *
+     * The status used to be written once, on resume: if the accessibility
+     * service bound a second later (or was stopped while the screen was open),
+     * the label kept saying "not enabled" — which reads as "the app is broken"
+     * while the button in fact works.
+     */
+    private val refreshRunnable = object : Runnable {
+        override fun run() {
+            renderState()
+            handler.postDelayed(this, REFRESH_MS)
+        }
+    }
+
+    private fun renderState() {
+        val service = DeepColorAccessibilityService.instance
+        when {
+            service == null -> setStatus(getString(R.string.status_accessibility_off), Color.parseColor("#FFB74D"))
+            service.isToggling() -> setStatus(getString(R.string.status_running), Color.parseColor("#64B5F6"))
+            service.lastToggleSucceeded() == true -> setStatus(getString(R.string.status_done), Color.parseColor("#66BB6A"))
+            service.lastToggleSucceeded() == false -> setStatus(getString(R.string.status_failed), Color.parseColor("#EF5350"))
+            else -> setStatus(getString(R.string.status_ok), Color.parseColor("#9E9E9E"))
+        }
+    }
+
+    /** Polls while a sequence runs, then hands the label back to [renderState]. */
     private val pollRunnable = object : Runnable {
         override fun run() {
             val service = DeepColorAccessibilityService.instance
             val running = service != null && service.isToggling()
             if (running && SystemClock.elapsedRealtime() - pollStartedAt < MAX_WAIT_MS) {
                 handler.postDelayed(this, POLL_MS)
-            } else if (service == null) {
-                setStatus(getString(R.string.status_accessibility_off), Color.parseColor("#FFB74D"))
-            } else if (service.lastToggleSucceeded() == true) {
-                setStatus(getString(R.string.status_done), Color.parseColor("#66BB6A"))
             } else {
-                // A step was refused, or the sequence outlived MAX_WAIT_MS:
-                // either way it did not finish, and saying "complete" here was
-                // the lie that made a broken run look like a working one.
-                setStatus(getString(R.string.status_failed), Color.parseColor("#EF5350"))
+                // Finished, refused, or outlived MAX_WAIT_MS: renderState tells
+                // the truth instead of the old unconditional "complete".
+                renderState()
             }
         }
     }
@@ -106,13 +127,19 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (DeepColorAccessibilityService.instance == null) {
-            setStatus(getString(R.string.status_accessibility_off), Color.parseColor("#FFB74D"))
-        }
+        renderState()
+        handler.removeCallbacks(refreshRunnable)
+        handler.postDelayed(refreshRunnable, REFRESH_MS)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(refreshRunnable)
+        super.onPause()
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(pollRunnable)
+        handler.removeCallbacks(refreshRunnable)
         super.onDestroy()
     }
 
@@ -142,6 +169,9 @@ class MainActivity : Activity() {
 
     private companion object {
         const val POLL_MS = 500L
+
+        /** Label refresh while the activity is visible (see [refreshRunnable]). */
+        const val REFRESH_MS = 1_000L
 
         /** Upper bound on the status poll; the sequence itself is ~17s. */
         const val MAX_WAIT_MS = 30_000L
