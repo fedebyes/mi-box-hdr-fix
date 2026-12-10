@@ -29,15 +29,22 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var pollStartedAt = 0L
 
-    /** Polls the coordinator so the status label ends on "done", not on a lie. */
+    /** Polls the coordinator so the status label ends on the truth, not on a lie. */
     private val pollRunnable = object : Runnable {
         override fun run() {
             val service = DeepColorAccessibilityService.instance
             val running = service != null && service.isToggling()
             if (running && SystemClock.elapsedRealtime() - pollStartedAt < MAX_WAIT_MS) {
                 handler.postDelayed(this, POLL_MS)
-            } else {
+            } else if (service == null) {
+                setStatus(getString(R.string.status_accessibility_off), Color.parseColor("#FFB74D"))
+            } else if (service.lastToggleSucceeded() == true) {
                 setStatus(getString(R.string.status_done), Color.parseColor("#66BB6A"))
+            } else {
+                // A step was refused, or the sequence outlived MAX_WAIT_MS:
+                // either way it did not finish, and saying "complete" here was
+                // the lie that made a broken run look like a working one.
+                setStatus(getString(R.string.status_failed), Color.parseColor("#EF5350"))
             }
         }
     }

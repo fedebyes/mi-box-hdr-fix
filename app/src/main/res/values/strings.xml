@@ -8,4 +8,5 @@
     <string name="status_ok">Ready</string>
     <string name="status_running">Running toggle…</string>
     <string name="status_done">Toggle complete</string>
+    <string name="status_failed">Toggle failed — check the display screen</string>
 </resources>

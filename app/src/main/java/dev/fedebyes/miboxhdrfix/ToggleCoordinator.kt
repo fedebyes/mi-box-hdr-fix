@@ -31,9 +31,20 @@ class ToggleCoordinator(
     private val toggling = AtomicBoolean(false)
     private val sequenceCallbacks = mutableListOf<Runnable>()
 
+    /**
+     * Outcome of the last sequence: null while one runs (or before the first),
+     * true on full success, false when a step was refused. The activity polls
+     * this so a failed run is never reported as "complete".
+     */
+    private var lastSucceeded: Boolean? = null
+
+    /** @return null = running/never run, true = full success, false = a step failed. */
+    fun lastSucceeded(): Boolean? = lastSucceeded
+
     fun runToggle(force: Boolean = false) {
         // H2: in-flight guard — never run two overlapping sequences.
         if (!toggling.compareAndSet(false, true)) return
+        lastSucceeded = null
 
         val prefs = context.getSharedPreferences(Config.PREF_NAME, Context.MODE_PRIVATE)
         val nowElapsed = SystemClock.elapsedRealtime()
@@ -72,7 +83,7 @@ class ToggleCoordinator(
                 if (!ok) {
                     // H1: abort on failure — no success record, so a later
                     // trigger (SCREEN_ON / manual) may retry this boot.
-                    abort()
+                    fail()
                     return@Runnable
                 }
                 if (index == steps.lastIndex) {
@@ -80,6 +91,7 @@ class ToggleCoordinator(
                         .putLong(Config.PREF_LAST_TOGGLE_ELAPSED, SystemClock.elapsedRealtime())
                         .putLong(Config.PREF_LAST_TOGGLE_WALL, System.currentTimeMillis())
                         .apply()
+                    lastSucceeded = true
                     toggling.set(false)
                 }
             }
@@ -103,6 +115,20 @@ class ToggleCoordinator(
         sequenceCallbacks.forEach { handler.removeCallbacks(it) }
         sequenceCallbacks.clear()
         toggling.set(false)
+    }
+
+    /**
+     * A step was refused: leave no half-open sequence behind, record the
+     * failure for the UI and get off the display-settings screen.
+     *
+     * The HOME action matters: an aborted sequence used to strand the box on
+     * the DroidLogic Display activity, so the next click landed in the system
+     * settings and looked like "the app does nothing".
+     */
+    private fun fail() {
+        lastSucceeded = false
+        abort()
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
     }
 
     private fun readLastToggle(prefs: android.content.SharedPreferences): BootGuard.LastToggle? =

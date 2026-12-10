@@ -87,6 +87,9 @@ class DeepColorAccessibilityService : AccessibilityService() {
     /** @return true while the toggle sequence is executing. */
     fun isToggling(): Boolean = coordinator?.isRunning() ?: false
 
+    /** @return null = running/never ran, true = full success, false = a step failed. */
+    fun lastToggleSucceeded(): Boolean? = coordinator?.lastSucceeded()
+
     /**
      * Dismisses an active daydream (Aerial Views and friends) by dispatching a
      * harmless tap in the top-left corner.
