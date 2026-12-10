@@ -31,7 +31,7 @@ class ToggleCoordinator(
     private val toggling = AtomicBoolean(false)
     private val sequenceCallbacks = mutableListOf<Runnable>()
 
-    fun runToggle() {
+    fun runToggle(force: Boolean = false) {
         // H2: in-flight guard — never run two overlapping sequences.
         if (!toggling.compareAndSet(false, true)) return
 
@@ -40,8 +40,12 @@ class ToggleCoordinator(
         val nowWall = System.currentTimeMillis()
         val last = readLastToggle(prefs)
 
-        if (!BootGuard({ SystemClock.elapsedRealtime() }, { System.currentTimeMillis() })
-                .shouldToggle(nowElapsed, nowWall, last)) {
+        // force = an explicit user request: the boot/wake guard only exists to
+        // stop automatic triggers from firing twice, never to swallow a tap.
+        if (!force &&
+            !BootGuard({ SystemClock.elapsedRealtime() }, { System.currentTimeMillis() })
+                .shouldToggle(nowElapsed, nowWall, last)
+        ) {
             toggling.set(false)
             return
         }
@@ -84,6 +88,11 @@ class ToggleCoordinator(
             offset += Config.STEP_DELAY_MS
         }
     }
+
+    /**
+     * @return true while a toggle sequence is still executing.
+     */
+    fun isRunning(): Boolean = toggling.get()
 
     /** Cancel any pending sequence steps (service teardown). */
     fun cancel() {

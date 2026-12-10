@@ -22,8 +22,18 @@ jobs:
         with:
           gradle-version: 9.7.0
 
+      # android-actions/setup-android@v3 runs `sdkmanager tools`, a package
+      # Google has removed from the repository: the step dies before any
+      # compilation. The runner image already ships cmdline-tools, so install
+      # only what compileSdk 36 needs.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID SDK: $SDK"
+          SM="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)"
+          echo "sdkmanager: $SM"
+          yes | "$SM" --licenses > /dev/null || true
+          "$SM" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --no-daemon

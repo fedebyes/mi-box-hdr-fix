@@ -26,6 +26,28 @@ A tiny framework-only Android app (no AndroidX, no Internet permission) that:
 Requires **no root** and **no PC at boot**. The only permission is the
 accessibility service, which you enable once after install.
 
+### Optional: keep a VPN tunnel up across reboots
+
+If your TV box runs an on-demand VPN (for example Tailscale, when a media
+server is only reachable over the tailnet), the tunnel is often lost on reboot
+and does not come back on its own — starting the VPN app in the background is
+not enough, because the box's screensaver keeps window focus so the VPN's own
+activity never runs.
+
+The app now handles that too, and only with the accessibility service enabled:
+
+- after boot (60 s) and on screen-on it checks whether the `tun0` interface
+  exists;
+- if it does not, it dismisses the screensaver with a tap, brings the VPN app's
+  own screen to the front (there is no other API to make it establish the
+  tunnel) and dismisses itself again;
+- it retries **at most 3 times per boot**, with a 60 s spacing, then gives up:
+  no loop, no polling, no background service.
+
+It starts `com.tailscale.ipn` only; if that package is not installed the
+bootstrap does nothing. It never touches display settings.
+
+
 ## Screenshots
 
 | App | Display settings (what the app automates) |
