@@ -22,8 +22,8 @@ import java.net.NetworkInterface
  * Starting it from a foreground activity (this one), with the screen woken up,
  * is the only path that reliably works on the box.
  *
- * Flow: check tun0 -> apply the bounded attempt policy -> start Tailscale ->
- * poll tun0 until [Config.VPN_CONFIRM_TIMEOUT_MS] -> finish. Never touches
+ * Flow: check the tunnel -> apply the bounded attempt policy -> start Tailscale ->
+ * poll for the tunnel until [Config.VPN_CONFIRM_TIMEOUT_MS] -> finish. Never touches
  * display settings, so it cannot interfere with the toggle sequence.
  */
 class VpnEnsureActivity : Activity() {
@@ -101,12 +101,12 @@ class VpnEnsureActivity : Activity() {
         val runnable = object : Runnable {
             override fun run() {
                 if (tunnelUp()) {
-                    Log.i(TAG, "tun0 is up after ${SystemClock.elapsedRealtime() - attemptStartedAt}ms")
+                    Log.i(TAG, "tunnel is up after ${SystemClock.elapsedRealtime() - attemptStartedAt}ms")
                     finishNow()
                     return
                 }
                 if (SystemClock.elapsedRealtime() - attemptStartedAt >= Config.VPN_CONFIRM_TIMEOUT_MS) {
-                    Log.w(TAG, "tun0 did not appear within ${Config.VPN_CONFIRM_TIMEOUT_MS}ms")
+                    Log.w(TAG, "tunnel did not appear within ${Config.VPN_CONFIRM_TIMEOUT_MS}ms")
                     finishNow()
                     return
                 }
@@ -149,9 +149,13 @@ class VpnEnsureActivity : Activity() {
     companion object {
         private const val TAG = "VpnEnsure"
 
-        /** True when the tunnel interface exists (no permission needed). */
+        /** True when a Tailscale tunnel interface exists (no permission needed). */
         fun tunnelUp(): Boolean = try {
-            NetworkInterface.getByName(Config.VPN_IFACE) != null
+            java.util.Collections.list(NetworkInterface.getNetworkInterfaces()).any { nif ->
+                val addresses = java.util.Collections.list(nif.inetAddresses)
+                    .map { it.hostAddress ?: "" }
+                VpnInterface.isTunnel(nif.name ?: "", addresses)
+            }
         } catch (e: Exception) {
             false
         }

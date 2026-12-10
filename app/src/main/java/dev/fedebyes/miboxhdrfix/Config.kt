@@ -73,8 +73,12 @@ object Config {
     /** Explicit component started by the bootstrap (pkg/.Activity form). */
     const val VPN_START_ACTIVITY = "com.tailscale.ipn/.MainActivity"
 
-    /** Interface that proves the tunnel is up. */
-    const val VPN_IFACE = "tun0"
+    /**
+     * Interface name is NOT fixed: Android hands the VPN its lowest free
+     * `tunN` (on this box it is `tun1`, measured 2026-12-10), so detection
+     * scans for a `tunN` interface / a 100.64.0.0/10 address —
+     * see [VpnInterface].
+     */
 
     /** Delay after BOOT_COMPLETED before the first tunnel attempt. */
     const val VPN_BOOT_DELAY_MS = 60_000L
@@ -85,10 +89,10 @@ object Config {
     /** Hard cap on attempts per boot (counter resets when a reboot is detected). */
     const val VPN_MAX_ATTEMPTS = 3
 
-    /** How long a single attempt waits for the tun0 interface to appear. */
+    /** How long a single attempt waits for the tunnel interface to appear. */
     const val VPN_CONFIRM_TIMEOUT_MS = 25_000L
 
-    /** Poll period while waiting for tun0. */
+    /** Poll period while waiting for the tunnel. */
     const val VPN_CONFIRM_POLL_MS = 1_000L
 
     /** Minimum spacing between two attempts in the same boot. */
