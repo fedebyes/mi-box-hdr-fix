@@ -16,10 +16,8 @@ import android.view.accessibility.AccessibilityEvent
  * in-flight guard prevents overlapping sequences; the BootGuard inside the
  * coordinator ensures the sequence runs at most once per boot/wake window.
  *
- * It also arms the bounded VPN bootstrap on screen-on: if the Tailscale
- * tunnel interface is gone, [VpnEnsureActivity] is started a few seconds later.
- * The two flows are kept apart — the VPN path never touches display settings,
- * and it is skipped (not queued) while a toggle sequence is in flight.
+ * It deliberately does nothing about the network: no VPN activity is started
+ * from here, so nothing but the display settings can ever take the screen.
  */
 class DeepColorAccessibilityService : AccessibilityService() {
 
@@ -27,10 +25,8 @@ class DeepColorAccessibilityService : AccessibilityService() {
     private var coordinator: ToggleCoordinator? = null
     private val screenOnReceiver = ScreenOnReceiver {
         coordinator?.runToggle()
-        armVpnEnsure()
     }
     private var bootToggleRunnable: Runnable? = null
-    private var vpnRunnable: Runnable? = null
     private var screenOnRegistered = false
 
     override fun onServiceConnected() {
@@ -67,8 +63,6 @@ class DeepColorAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         bootToggleRunnable?.let { handler.removeCallbacks(it) }
         bootToggleRunnable = null
-        vpnRunnable?.let { handler.removeCallbacks(it) }
-        vpnRunnable = null
         coordinator?.cancel() // N3: also cancels in-flight sequence steps
         coordinator = null
         if (screenOnRegistered) {
@@ -95,10 +89,10 @@ class DeepColorAccessibilityService : AccessibilityService() {
      * harmless tap in the top-left corner.
      *
      * Why this is needed: a dream owns window focus, so an activity started
-     * from the launcher stays resumed but invisible and unclickable, and
-     * Tailscale never opens its tunnel. Waking the screen is not enough (the
-     * screen is already on); a user-input event is what ends a dream, and an
-     * accessibility service can inject one where a background app cannot.
+     * from the launcher stays resumed but invisible and unclickable. Waking
+     * the screen is not enough (the screen is already on); a user-input event
+     * is what ends a dream, and an accessibility service can inject one where
+     * a background app cannot.
      */
     fun dismissDream() {
         try {
@@ -111,27 +105,8 @@ class DeepColorAccessibilityService : AccessibilityService() {
         }
     }
 
-    /**
-     * Arm one delayed VPN check per screen-on. Repeated screen-on events
-     * collapse onto the same pending runnable (bounded, no polling loop).
-     */
-    private fun armVpnEnsure() {
-        if (VpnEnsureActivity.tunnelUp()) return
-        vpnRunnable?.let { handler.removeCallbacks(it) }
-        val runnable = Runnable {
-            if (!VpnEnsureActivity.tunnelUp()) {
-                VpnEnsureActivity.start(this)
-            }
-        }
-        vpnRunnable = runnable
-        handler.postDelayed(runnable, Config.VPN_SCREEN_ON_DELAY_MS)
-    }
-
     companion object {
         @Volatile
         var instance: DeepColorAccessibilityService? = null
-
-        /** True when a toggle sequence is running (used by the VPN bootstrap). */
-        fun togglingNow(): Boolean = instance?.isToggling() ?: false
     }
 }
