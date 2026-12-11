@@ -38,6 +38,12 @@ object Config {
     const val STEP_DELAY_MS = 1800L
 
     /**
+     * Pause after dismissing an active daydream: the dream needs a frame to
+     * hand focus back before the next activity/window can take it.
+     */
+    const val DREAM_SETTLE_MS = 900L
+
+    /**
      * Delay after boot before the toggle sequence starts, in milliseconds.
      * Kept short (~9s) so the fix applies as early as possible after boot;
      * the HDMI/LED chain gets enough settle time before the first tap.

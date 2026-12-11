@@ -120,8 +120,8 @@ class MainActivity : Activity() {
                             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                     )
                 }
-                handler.postDelayed({ action() }, Config.VPN_DREAM_SETTLE_MS)
-            }, Config.VPN_DREAM_SETTLE_MS)
+                handler.postDelayed({ action() }, Config.DREAM_SETTLE_MS)
+            }, Config.DREAM_SETTLE_MS)
         }, FOCUS_CHECK_MS)
     }
 
