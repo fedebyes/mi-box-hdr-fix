@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Mi Box HDR Fix** — last updated: 2026-08-15
+**Mi Box HDR Fix** — last updated: 2026-12-12
 
 ## Data collection
 
@@ -18,24 +18,6 @@ The app stores a single pair of timestamps in Android's private app storage
 values exist solely to avoid re-running the toggle more than once per boot/wake
 cycle. They never leave the device and are deleted when the app is uninstalled.
 
-It also stores a small counter (VPN bootstrap attempts in the current boot) and
-the elapsed-time stamp of the last attempt. Same rules: private storage only,
-never transmitted, removed on uninstall.
-
-## VPN helper
-
-When the accessibility service is enabled and `com.tailscale.ipn` is installed,
-the app may start the Tailscale app's own screen after boot or screen-on **if
-the VPN interface is absent**, so that the VPN can re-establish its tunnel. The
-app:
-
-- reads no network data — it only checks whether an interface exists locally
-  (`ACCESS_NETWORK_STATE` is used for the boot job's network requirement, not to
-  connect anywhere);
-- gives up after 3 attempts per boot;
-- does nothing at all if Tailscale is not installed.
-
-
 ## Accessibility service
 
 The app includes an accessibility service that is **off by default** and only
@@ -48,7 +30,8 @@ re-negotiation and fix HDR/color handshake failures on Android TV boxes. The ser
 
 - does **not** read screen content (window content retrieval is disabled);
 - does **not** intercept or log keystrokes;
-- does **not** capture or transmit anything.
+- does **not** capture or transmit anything;
+- does **not** start any other app and does **not** touch the network.
 
 ## Contact
 
