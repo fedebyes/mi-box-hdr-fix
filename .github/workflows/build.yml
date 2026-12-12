@@ -35,11 +35,42 @@ jobs:
           yes | "$SM" --licenses > /dev/null || true
           "$SM" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Materialise the signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.DEEPCOLOR_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.DEEPCOLOR_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DEEPCOLOR_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.DEEPCOLOR_KEY_PASSWORD }}
+        run: |
+          set -eu
+          DIR="$HOME/.local/secrets/asus"
+          KS="$DIR/deepcolor-upload-keystore.jks"
+          mkdir -p "$DIR"
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "::warning::signing secrets absent — the APK will be debug-signed and cannot replace an upload-key build"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          {
+            echo "storeFile=$KS"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > "$DIR/deepcolor-upload-keystore.properties"
+          chmod 600 "$KS" "$DIR/deepcolor-upload-keystore.properties"
+
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --no-daemon
 
       - name: Debug build
         run: gradle :app:assembleDebug --no-daemon
+
+      - name: Verify the APK signer
+        run: |
+          set -eu
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          BT="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)"
+          "$BT" verify --print-certs "$APK" | sed -n '1,3p'
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

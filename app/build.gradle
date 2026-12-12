@@ -36,6 +36,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Signed with the upload key when it is available, so every CI build
+            // carries the SAME signer and `adb install -r` upgrades in place
+            // (the runner's own debug keystore changes per build, which broke
+            // in-place installs until v1.1.3).
+            if (hasKeystore) {
+                signingConfig signingConfigs.release
+            }
+        }
         release {
             minifyEnabled false
             if (hasKeystore) {
